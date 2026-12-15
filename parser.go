@@ -8,20 +8,20 @@ import (
 )
 
 const (
-	Utf8Tag               = 1
-	IntegerTag            = 3
-	FloatTag              = 4
-	LongTag               = 5
-	DoubleTag             = 6
-	ClassTag              = 7
-	StringTag             = 8
-	FieldRefTag           = 9
-	MethodRefTag          = 10
-	InterfaceMethodRefTag = 11
-	NameAndTypeTag        = 12
-	MethodHandleTag       = 15
-	MethodTypeTag         = 16
-	InvokeDynamicTag      = 18
+	utf8Tag               = 1
+	integerTag            = 3
+	floatTag              = 4
+	longTag               = 5
+	doubleTag             = 6
+	classTag              = 7
+	stringTag             = 8
+	fieldRefTag           = 9
+	methodRefTag          = 10
+	interfaceMethodRefTag = 11
+	nameAndTypeTag        = 12
+	methodHandleTag       = 15
+	methodTypeTag         = 16
+	invokeDynamicTag      = 18
 )
 
 type ConstantPool []Constant
@@ -84,25 +84,26 @@ func (p *Parser) readHeader() (*Header, error) {
 
 func (p *Parser) readConstants(count uint16) (ConstantPool, error) {
 	constants := make([]Constant, count)
-	for index := range count - 1 {
+	for index := uint16(1); index < count; index++ {
 		tag, err := p.reader.ReadByte()
 		if err != nil {
 			return nil, err
 		}
 		var constant Constant
 		switch tag {
-		case Utf8Tag:
+		case utf8Tag:
 			constant, err = p.readUtf8()
-			if err != nil {
-				return nil, err
-			}
 		default:
 			constant = p.createConstObject(tag)
-			if err := p.read(constant); err != nil {
-				return nil, err
-			}
+			err = p.read(constant)
 		}
-		constants[index+1] = constant
+		if err != nil {
+			return nil, err
+		}
+		constants[index] = constant
+		if tag == longTag || tag == doubleTag {
+			index++
+		}
 	}
 	return constants, nil
 }
@@ -216,16 +217,30 @@ func (p *Parser) readUtf8() (*ConstantUtf8, error) {
 
 func (p *Parser) createConstObject(tag byte) Constant {
 	switch tag {
-	case FieldRefTag,
-		MethodRefTag,
-		InterfaceMethodRefTag:
-		return &ConstantRefInfo{}
-	case ClassTag:
+	case longTag:
+		return &ConstantLong{}
+	case floatTag:
+		return &ConstantFloat{}
+	case classTag:
 		return &ConstantClass{}
-	case NameAndTypeTag:
-		return &ConstantNameAndType{}
-	case StringTag:
+	case stringTag:
 		return &ConstantString{}
+	case doubleTag:
+		return &ConstantDouble{}
+	case fieldRefTag,
+		methodRefTag,
+		interfaceMethodRefTag:
+		return &ConstantRefInfo{}
+	case integerTag:
+		return &ConstantInteger{}
+	case methodTypeTag:
+		return &ConstantMethodType{}
+	case nameAndTypeTag:
+		return &ConstantNameAndType{}
+	case methodHandleTag:
+		return &ConstantMethodHandle{}
+	case invokeDynamicTag:
+		return &ConstantInvokeDynamic{}
 	default:
 		panic(fmt.Sprintf("Unhandled constant type: %d", tag))
 	}
